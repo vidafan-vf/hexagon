@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多維分析產生器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #F8FAFC;
+        }
+        .slider-container:hover {
+            background-color: #F1F5F9;
+        }
+        .chart-scroll-wrapper {
+            overflow-x: auto;
+            display: flex;
+            justify-content: center;
+            background-color: white;
+            border-radius: 1rem;
+            min-height: 520px;
+        }
+        #chartContainer {
+            position: relative;
+            width: 500px; 
+            height: 500px;
+        }
+        .color-dot {
+            width: 28px;
+            height: 28px;
+            border-radius: 9999px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            border: 2px solid white;
+            box-shadow: 0 0 0 1px #e2e8f0;
+        }
+        .color-dot:hover {
+            transform: scale(1.2);
+        }
+        .color-dot.active {
+            box-shadow: 0 0 0 2px #6366f1;
+        }
+        .dot-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            max-width: 100%;
+        }
+        .btn-action {
+            transition: all 0.2s;
+        }
+        .btn-action:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-3xl font-bold text-slate-800 mb-2">
+                <i class="fas fa-chart-network text-indigo-600 mr-2"></i>多維體驗分析產生器
+            </h1>
+            <p class="text-slate-500">自由設定 3~6 個維度，支援文字換行與自訂色調</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- 控制面板 -->
+            <div class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-slate-700 flex items-center">
+                        <i class="fas fa-sliders-h mr-2 text-indigo-500"></i>設定面板
+                    </h2>
+                    <div class="flex gap-2">
+                        <button id="addDimBtn" onclick="addDimension()" class="btn-action bg-emerald-50 text-emerald-600 hover:bg-emerald-100 px-3 py-1.5 rounded-lg text-sm font-bold border border-emerald-200">
+                            <i class="fas fa-plus mr-1"></i>新增維度
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="space-y-6 mb-8">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">圖表標題</label>
+                        <input type="text" id="chartMainTitle" value="當日體驗分析" 
+                               class="w-full text-lg font-bold text-slate-800 bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-3 focus:border-indigo-500 focus:bg-white outline-none transition-all"
+                               oninput="updateChart()">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">圖表主色調</label>
+                        <div class="flex flex-wrap items-center gap-3 mb-4">
+                            <div class="color-dot active" style="background-color: #4F46E5;" onclick="pickColor('#4F46E5', this)"></div>
+                            <div class="color-dot" style="background-color: #10B981;" onclick="pickColor('#10B981', this)"></div>
+                            <div class="color-dot" style="background-color: #F59E0B;" onclick="pickColor('#F59E0B', this)"></div>
+                            <div class="color-dot" style="background-color: #EF4444;" onclick="pickColor('#EF4444', this)"></div>
+                            <div class="color-dot" style="background-color: #475569;" onclick="pickColor('#475569', this)"></div>
+                        </div>
+                        <!-- 16進位色碼輸入 -->
+                        <div class="flex items-center gap-2">
+                            <div class="relative flex-grow">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 font-mono">#</span>
+                                <input type="text" id="hexInput" value="4F46E5" maxlength="6"
+                                       class="w-full pl-7 pr-4 py-2 bg-slate-50 border-2 border-slate-200 rounded-lg font-mono text-sm focus:border-indigo-500 outline-none transition-all"
+                                       oninput="handleHexInput(this.value)">
+                            </div>
+                            <div id="colorPreview" class="w-10 h-10 rounded-lg shadow-inner border border-slate-200" style="background-color: #4F46E5;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 維度清單 -->
+                <div id="controls" class="space-y-4"></div>
+
+                <div class="mt-8 p-4 bg-indigo-50 rounded-xl border border-indigo-100 text-indigo-700">
+                    <p class="text-xs leading-relaxed">
+                        <i class="fas fa-lightbulb mr-1 text-amber-500"></i> <b>小提示：</b><br>
+                        1. 點擊右上角新增維度（最多 6 個）。<br>
+                        2. 名稱欄位輸入 <code>&lt;br&gt;</code> 可換行。<br>
+                        3. 手動輸入 16 位元色碼（如：<code>FF5733</code>）可自訂顏色。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 圖表預覽 -->
+            <div class="lg:col-span-7 space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <h2 class="text-xl font-bold text-slate-700 mb-6 flex items-center">
+                        <i class="fas fa-eye mr-2 text-indigo-500"></i> 即時預覽
+                    </h2>
+                    
+                    <div class="chart-scroll-wrapper border border-slate-50">
+                        <div id="chartContainer">
+                            <canvas id="radarChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 flex flex-col sm:flex-row gap-4">
+                        <button id="downloadBtn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition duration-200 flex items-center justify-center shadow-md">
+                            <i class="fas fa-download mr-2"></i> 下載分析圖 (PNG)
+                        </button>
+                        <button id="resetBtn" onclick="location.reload()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-6 rounded-xl transition duration-200">
+                            全部重置
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let initialData = [
+            { label: '放鬆程度', value: 8 },
+            { label: '美食體驗', value: 7 },
+            { label: '文化深度', value: 9 },
+            { label: '自然景觀', value: 6 },
+            { label: '交通順暢', value: 8 }
+        ];
+
+        let radarChartInstance = null;
+        let currentMainColor = '#4F46E5'; 
+
+        const canvas = document.getElementById('radarChart');
+        const ctx = canvas.getContext('2d');
+
+        function createControls() {
+            const controlsContainer = document.getElementById('controls');
+            controlsContainer.innerHTML = '';
+            
+            document.getElementById('addDimBtn').disabled = initialData.length >= 6;
+
+            initialData.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'slider-container p-4 rounded-xl border border-slate-100 bg-white shadow-sm transition-all';
+                div.innerHTML = `
+                    <div class="flex flex-col gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-slate-100 text-slate-400 w-6 h-6 rounded flex items-center justify-center text-[10px] font-bold">${index + 1}</span>
+                            <input type="text" value="${item.label}" 
+                                   id="label-${index}" 
+                                   class="font-bold text-slate-700 bg-transparent border-b-2 border-slate-200 focus:border-indigo-500 outline-none px-1 py-1 flex-grow transition-all"
+                                   oninput="updateLabel(${index}, this.value)">
+                            ${initialData.length > 3 ? `
+                                <button onclick="removeDimension(${index})" class="text-slate-300 hover:text-red-500 transition-colors p-1">
+                                    <i class="fas fa-times-circle"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="dot-grid">
+                            ${Array.from({ length: 10 }, (_, i) => `
+                                <button onclick="setValue(${index}, ${i + 1})" 
+                                        class="dot-btn w-8 h-8 rounded-lg border-2 border-slate-100 text-xs font-bold flex items-center justify-center transition-all
+                                               ${i + 1 <= item.value ? 'text-white shadow-sm' : 'bg-white text-slate-300 hover:border-slate-300'}"
+                                        style="${i + 1 <= item.value ? 'background-color:' + currentMainColor + '; border-color:' + currentMainColor : ''}"
+                                        id="dot-${index}-${i + 1}">
+                                    ${i + 1}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                controlsContainer.appendChild(div);
+            });
+        }
+
+        window.addDimension = () => {
+            if (initialData.length < 6) {
+                initialData.push({ label: `新維度 ${initialData.length + 1}`, value: 5 });
+                createControls();
+                updateChart();
+            }
+        };
+
+        window.removeDimension = (index) => {
+            if (initialData.length > 3) {
+                initialData.splice(index, 1);
+                createControls();
+                updateChart();
+            }
+        };
+
+        window.updateLabel = (index, val) => {
+            initialData[index].label = val;
+            updateChart();
+        };
+
+        // 處理預設顏色點擊
+        window.pickColor = (hex, element) => {
+            currentMainColor = hex;
+            document.getElementById('hexInput').value = hex.replace('#', '');
+            document.getElementById('colorPreview').style.backgroundColor = hex;
+            document.querySelectorAll('.color-dot').forEach(dot => dot.classList.remove('active'));
+            if (element) element.classList.add('active');
+            updateControlStyles();
+            updateChart();
+        };
+
+        // 處理手動 Hex 輸入
+        window.handleHexInput = (val) => {
+            if (val.length === 6) {
+                const hex = '#' + val;
+                currentMainColor = hex;
+                document.getElementById('colorPreview').style.backgroundColor = hex;
+                // 清除預設色球的 active 狀態
+                document.querySelectorAll('.color-dot').forEach(dot => dot.classList.remove('active'));
+                updateControlStyles();
+                updateChart();
+            }
+        };
+
+        function updateControlStyles() {
+            initialData.forEach((item, index) => {
+                for (let i = 1; i <= 10; i++) {
+                    const btn = document.getElementById(`dot-${index}-${i}`);
+                    if (!btn) continue;
+                    if (i <= item.value) {
+                        btn.style.backgroundColor = currentMainColor;
+                        btn.style.borderColor = currentMainColor;
+                        btn.classList.add('text-white');
+                    } else {
+                        btn.style.backgroundColor = 'white';
+                        btn.style.borderColor = '';
+                        btn.classList.remove('text-white');
+                    }
+                }
+            });
+        }
+
+        window.setValue = (index, newValue) => {
+            initialData[index].value = newValue;
+            updateControlStyles();
+            updateChart();
+        };
+
+        function updateChart() {
+            const mainTitle = document.getElementById('chartMainTitle').value;
+            const labels = initialData.map(item => item.label.split(/<br\s*\/?>/i));
+            const values = initialData.map(item => item.value);
+            const transparentColor = currentMainColor + '33'; 
+
+            if (radarChartInstance) {
+                radarChartInstance.options.plugins.title.text = mainTitle;
+                radarChartInstance.data.labels = labels;
+                radarChartInstance.data.datasets[0].data = values;
+                radarChartInstance.data.datasets[0].borderColor = currentMainColor;
+                radarChartInstance.data.datasets[0].backgroundColor = transparentColor;
+                radarChartInstance.data.datasets[0].pointBackgroundColor = currentMainColor;
+                radarChartInstance.update();
+            } else {
+                radarChartInstance = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: transparentColor,
+                            borderColor: currentMainColor,
+                            borderWidth: 3,
+                            pointBackgroundColor: currentMainColor,
+                            pointBorderColor: '#fff',
+                            pointRadius: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        layout: { padding: 40 },
+                        scales: {
+                            r: {
+                                min: 0,
+                                max: 10,
+                                ticks: { stepSize: 1, display: false },
+                                grid: { color: '#E2E8F0' },
+                                angleLines: { color: '#E2E8F0' },
+                                pointLabels: {
+                                    font: { size: 14, weight: 'bold', family: 'Noto Sans TC' },
+                                    color: '#475569',
+                                    padding: 15
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            title: {
+                                display: true,
+                                text: mainTitle,
+                                font: { size: 22, weight: 'bold', family: 'Noto Sans TC' },
+                                color: '#1E293B',
+                                padding: { top: 10, bottom: 20 }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const mainTitle = document.getElementById('chartMainTitle').value;
+            const tempCanvas = document.createElement('canvas');
+            const tCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            tCtx.fillStyle = "white";
+            tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tCtx.drawImage(canvas, 0, 0);
+            const link = document.createElement('a');
+            link.download = `${mainTitle || '分析圖'}.png`;
+            link.href = tempCanvas.toDataURL('image/png', 1.0);
+            link.click();
+        });
+
+        createControls();
+        updateChart();
+    </script>
+</body>
+</html>
